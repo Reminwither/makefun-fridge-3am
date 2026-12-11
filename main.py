@@ -21,6 +21,12 @@ from pathlib import Path
 _DEFAULT_OUTPUT_DIR = "/output"
 _OUTPUT_NAME = "entry.png"
 
+# The make.fun entry gate: the payload must be a real PNG and no larger
+# than 1 MiB. Checked before writing so a corrupt or oversized blob fails
+# loudly instead of silently producing a bad entry.
+_PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+_MAX_IMAGE_BYTES = 1024 * 1024
+
 # fridge.png (960x960 RGB, 997793 bytes), base64-encoded in 76-column chunks.
 _IMAGE_B64 = (
     "iVBORw0KGgoAAAANSUhEUgAAA8AAAAPACAIAAAB1tIfMAAEAAElEQVR42uz9a5McSZIliulRM4/I"
@@ -17540,10 +17546,19 @@ def write_entry(output_dir: "str | os.PathLike | None" = None) -> Path:
     """
     if output_dir is None:
         output_dir = os.environ.get("MAKEFUN_OUTPUT_DIR", _DEFAULT_OUTPUT_DIR)
+
+    data = base64.b64decode(_IMAGE_B64)
+    if not data.startswith(_PNG_SIGNATURE):
+        raise ValueError("embedded image is not a PNG (bad signature)")
+    if len(data) > _MAX_IMAGE_BYTES:
+        raise ValueError(
+            f"embedded image is {len(data)} bytes, over the 1 MiB gate"
+        )
+
     target_dir = Path(output_dir)
     target_dir.mkdir(parents=True, exist_ok=True)
     target = target_dir / _OUTPUT_NAME
-    target.write_bytes(base64.b64decode(_IMAGE_B64))
+    target.write_bytes(data)
     return target
 
 
